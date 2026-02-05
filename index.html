@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>永兴建材 - 电子开单系统 (印章文字完美修正版)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --main-red: #d32f2f; }
+        body { background-color: #f4f7f9; font-family: "SimSun", "宋体", serif; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        
+        /* 网页输入区 */
+        .editor-container { 
+            background: white; width: 950px; 
+            padding: 25px; border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-top: 6px solid var(--main-red);
+            font-family: "Microsoft YaHei", sans-serif;
+            margin-bottom: 20px;
+        }
+        .header-title { text-align: center; font-size: 24px; font-weight: bold; color: var(--main-red); margin-bottom: 20px; }
+        
+        .top-info-inputs { display: flex; gap: 15px; margin-bottom: 15px; }
+        .input-group { display: flex; flex-direction: column; flex: 1; }
+        .input-group label { font-size: 14px; color: #333; margin-bottom: 5px; font-weight: bold; }
+        .input-group input { padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+
+        .web-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .web-table th { background: #f8f9fa; padding: 10px; border: 1px solid #eee; font-size: 14px; color: #555; text-align: center;}
+        .web-table td { border: 1px solid #eee; padding: 0; }
+        .web-table input { width: 100%; border: none; padding: 10px; box-sizing: border-box; outline: none; font-size: 14px; text-align: center; }
+        
+        .live-total-area { text-align: right; margin-top: 15px; padding-right: 10px; font-size: 18px; color: #333; }
+        .live-total-price { font-size: 24px; color: var(--main-red); font-weight: bold; margin-left: 10px; }
+        
+        .btn-download { 
+            width: 100%; margin-top: 20px; padding: 18px; background: var(--main-red); color: white; 
+            border: none; border-radius: 8px; cursor: pointer; font-size: 18px; font-weight: bold;
+        }
+        
+        /* --- PDF 样式 --- */
+        #pdf-template-wrapper { position: absolute; left: -9999px; top: -9999px; }
+        .pdf-page { width: 270mm; padding: 10mm; background: white; color: var(--main-red); box-sizing: border-box; font-family: "SimSun", "宋体", serif; position: relative; }
+        .pdf-h1 { text-align: center; font-size: 34px; font-weight: 900; letter-spacing: 12px; margin: 0; }
+        .pdf-shop-info { text-align: center; color: #333; font-size: 13px; margin: 8px 0; border-bottom: 2px solid var(--main-red); padding-bottom: 8px; line-height: 1.6; }
+        .pdf-meta { display: flex; justify-content: space-between; color: #000; font-size: 16px; margin: 15px 0 8px; }
+
+        .pdf-strict-table { width: 100%; border-collapse: collapse; border: 2px solid var(--main-red); table-layout: fixed; }
+        .pdf-strict-table th, .pdf-strict-table td { border: 1px solid var(--main-red); text-align: center; color: #000; font-size: 15px; padding: 4px 0; vertical-align: middle; height: 30px; }
+        .pdf-strict-table thead th { color: var(--main-red); font-weight: bold; }
+        .money-digit-cell { font-family: "Arial", sans-serif; font-weight: normal; }
+
+        /* 底部合计栏 - 保持白色背景 */
+        .footer-label { font-size: 16px; font-weight: bold; letter-spacing: 2px; }
+        .footer-static-text { 
+            background-color: white !important; 
+            -webkit-print-color-adjust: exact; 
+            padding: 0 10px !important; 
+        }
+        
+        .money-text-wrapper { display: flex; justify-content: space-between; align-items: baseline; width: 100%; }
+        .money-unit-group { display: flex; align-items: baseline; }
+        .mu-digit { font-family: "Arial", sans-serif; font-size: 15px; font-weight: bold; color: #000; margin-right: 2px; width: 12px; text-align: right; }
+        .mu-label { font-family: "SimSun", serif; font-size: 18px; font-weight: bold; color: #000; }
+        .footer-currency { font-size: 18px; font-weight: bold; text-align: left !important; padding-left: 10px !important; }
+        
+        .pdf-bottom { display: flex; justify-content: space-between; color: #000; margin-top: 25px; font-size: 16px; position: relative; z-index: 2; }
+
+        /* --- 印章容器样式 --- */
+        .stamp-box {
+            position: absolute;
+            bottom: 30px; 
+            right: 80px; 
+            width: 160px;
+            height: 160px;
+            opacity: 0.85; 
+            transform: rotate(-15deg); 
+            z-index: 99;
+            pointer-events: none;
+        }
+        .stamp-box img { width: 100%; height: 100%; object-fit: contain; }
+    </style>
+</head>
+<body>
+
+    <div class="editor-container">
+        <div class="header-title">永兴建材 - 电子开单系统</div>
+        
+        <div class="top-info-inputs">
+            <div class="input-group"><label>客户</label><input type="text" id="in-c" placeholder="客户姓名"></div>
+            <div class="input-group"><label>日期</label><input type="date" id="in-d"></div>
+            <div class="input-group"><label>收款人</label><input type="text" id="in-p" placeholder="经办人姓名"></div>
+        </div>
+        
+        <table class="web-table">
+            <thead>
+                <tr>
+                    <th width="10%">货号</th><th width="30%">名称及规范</th><th width="10%">单位</th>
+                    <th width="10%">数量</th><th width="15%">单价(元)</th><th width="25%">金额(元)</th> 
+                </tr>
+            </thead>
+            <tbody id="input-rows-body"></tbody>
+        </table>
+
+        <div class="live-total-area">
+            总计金额: <span class="live-total-price" id="live-total-display">¥0.00</span>
+        </div>
+
+        <button class="btn-download" onclick="exportReceiptPDF()">生成 PDF (修正印章文字)</button>
+    </div>
+
+    <div id="pdf-template-wrapper">
+        <div class="pdf-page">
+            <div class="stamp-box" id="pdf-stamp-container"></div>
+
+            <h1 class="pdf-h1">永兴建材收款收据</h1>
+            <div class="pdf-shop-info">
+                地址:福永怀德南路华富居20~26号铺位(公交站旁) 电话:0755-29924166 手机:13926521383 <br>
+                经营:各种水泥、轻质砖、红砖、沙石、脚手架出租、玻璃装饰、型材、防火门、木门等。
+            </div>
+
+            <div class="pdf-meta">
+                <span>客户：<strong id="pdf-c"></strong></span>
+                <span>时间：<strong id="pdf-d"></strong></span>
+            </div>
+
+            <table class="pdf-strict-table">
+                <colgroup>
+                    <col style="width: 60px;"> <col style="width: 260px;"> <col style="width: 50px;"> <col style="width: 60px;"> <col style="width: 80px;">
+                    <col style="width: 25px;"><col style="width: 25px;"><col style="width: 25px;"><col style="width: 25px;">
+                    <col style="width: 25px;"><col style="width: 25px;"><col style="width: 25px;"><col style="width: 25px;">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th rowspan="2">货号</th><th rowspan="2">名称及规范</th><th rowspan="2">单位</th><th rowspan="2">数量</th><th rowspan="2">单价</th>
+                        <th colspan="8">金 &nbsp; 额</th> 
+                    </tr>
+                    <tr>
+                        <th>十</th><th>万</th><th>千</th><th>百</th><th>十</th><th>元</th><th>角</th><th>分</th>
+                    </tr>
+                </thead>
+                <tbody id="pdf-table-body"></tbody>
+                <tfoot>
+                    <tr>
+                        <td class="footer-label">合计<br>金额</td>
+                        <td colspan="4" class="footer-static-text" id="pdf-total-text-cell"></td>
+                        <td colspan="8" class="footer-currency" id="pdf-total-symbol-cell">
+                             ¥ &nbsp; . &nbsp;
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <div class="pdf-bottom">
+                <span>收款人：<strong id="pdf-p"></strong></span>
+                <span style="margin-right: 120px; font-weight: bold; color: var(--main-red);">单位盖章：</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const inputBody = document.getElementById('input-rows-body');
+        for (let i = 0; i < 6; i++) {
+            inputBody.innerHTML += `
+                <tr>
+                    <td><input type="text" class="row-no" placeholder="${i+1}"></td>
+                    <td><input type="text" class="row-name" placeholder="商品"></td>
+                    <td><input type="text" class="row-unit"></td>
+                    <td><input type="number" class="row-qty" oninput="calc(this)"></td>
+                    <td><input type="number" class="row-price" oninput="calc(this)"></td>
+                    <td><input type="text" class="row-amount" readonly></td>
+                </tr>
+            `;
+        }
+        document.getElementById('in-d').valueAsDate = new Date();
+
+        // --- 核心修复：印章绘制逻辑 ---
+        function createStampImage() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 200;
+            canvas.height = 200;
+            const ctx = canvas.getContext('2d');
+            
+            ctx.strokeStyle = '#d32f2f';
+            ctx.fillStyle = '#d32f2f';
+            ctx.lineWidth = 5;
+            
+            // 1. 画圆
+            ctx.beginPath();
+            ctx.arc(100, 100, 90, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // 2. 画五角星
+            drawStar(ctx, 100, 100, 5, 28, 14);
+            
+            // 3. 画弧形文字（上部：永兴建材经营部）
+            ctx.font = 'bold 22px SimSun'; 
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            // 使用 drawTextAlongArcTop 绘制上方文字 (字头朝外/朝上)
+            drawTextAlongArcTop(ctx, '永兴建材经营部', 100, 100, 68, -Math.PI*0.9, -Math.PI*0.1);
+            
+            // 4. 画弧形文字（下部：业务专用印章）
+            ctx.font = 'bold 20px SimSun'; 
+            // 使用 drawTextAlongArcBottom 绘制下方文字 (修正：字头朝内，不再是反的)
+            drawTextAlongArcBottom(ctx, '业务专用印章', 100, 100, 68, Math.PI*0.8, Math.PI*0.2);
+            
+            const img = new Image();
+            img.src = canvas.toDataURL("image/png");
+            return img;
+        }
+
+        // 上方文字绘制 (保持原逻辑：旋转 + PI/2)
+        function drawTextAlongArcTop(ctx, str, cx, cy, radius, startAngle, endAngle) {
+            const angleStep = (endAngle - startAngle) / (str.length - 1 || 1);
+            for (let i = 0; i < str.length; i++) {
+                const angle = startAngle + i * angleStep;
+                ctx.save();
+                ctx.translate(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+                ctx.rotate(angle + Math.PI / 2);
+                ctx.fillText(str[i], 0, 0);
+                ctx.restore();
+            }
+        }
+
+        // 下方文字绘制 (修复逻辑：旋转 - PI/2，使字头朝内)
+        function drawTextAlongArcBottom(ctx, str, cx, cy, radius, startAngle, endAngle) {
+            const angleStep = (endAngle - startAngle) / (str.length - 1 || 1);
+            for (let i = 0; i < str.length; i++) {
+                const angle = startAngle + i * angleStep;
+                ctx.save();
+                ctx.translate(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+                // 关键修正：减去 PI/2，让底部文字“站立”起来
+                ctx.rotate(angle - Math.PI / 2);
+                ctx.fillText(str[i], 0, 0);
+                ctx.restore();
+            }
+        }
+
+        // 辅助：画五角星
+        function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
+            let rot = Math.PI / 2 * 3;
+            let x = cx;
+            let y = cy;
+            let step = Math.PI / spikes;
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - outerRadius);
+            for (let i = 0; i < spikes; i++) {
+                x = cx + Math.cos(rot) * outerRadius;
+                y = cy + Math.sin(rot) * outerRadius;
+                ctx.lineTo(x, y);
+                rot += step;
+
+                x = cx + Math.cos(rot) * innerRadius;
+                y = cy + Math.sin(rot) * innerRadius;
+                ctx.lineTo(x, y);
+                rot += step;
+            }
+            ctx.lineTo(cx, cy - outerRadius);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        window.onload = function() {
+            const stampImg = createStampImage();
+            document.getElementById('pdf-stamp-container').appendChild(stampImg);
+        };
+
+        function calc(input) {
+            let row = input.closest('tr');
+            let q = parseFloat(row.querySelector('.row-qty').value) || 0;
+            let p = parseFloat(row.querySelector('.row-price').value) || 0;
+            let amt = q * p;
+            row.querySelector('.row-amount').value = amt === 0 ? '' : amt.toFixed(2);
+            
+            let total = 0;
+            document.querySelectorAll('.row-amount').forEach(e => total += parseFloat(e.value)||0);
+            document.getElementById('live-total-display').innerText = '¥' + total.toFixed(2);
+        }
+
+        function generateTotalHtml(totalAmount) {
+            let fenTotal = Math.round(totalAmount * 100);
+            let fenStr = fenTotal.toString();
+            const labels = ['百', '十', '万', '仟', '佰', '拾', '元', '角', '分'];
+            let paddedStr = fenStr.padStart(9, ' '); 
+            let html = '<div class="money-text-wrapper">';
+            for (let i = 0; i < 9; i++) {
+                let digitChar = paddedStr[i];
+                let displayDigit = (digitChar === ' ') ? '' : digitChar;
+                html += `<div class="money-unit-group"><span class="mu-digit">${displayDigit}</span><span class="mu-label">${labels[i]}</span></div>`;
+            }
+            html += '</div>';
+            return html;
+        }
+
+        function exportReceiptPDF() {
+            document.getElementById('pdf-c').innerText = document.getElementById('in-c').value;
+            document.getElementById('pdf-p').innerText = document.getElementById('in-p').value;
+            const d = new Date(document.getElementById('in-d').value);
+            document.getElementById('pdf-d').innerText = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+
+            const rows = document.getElementById('input-rows-body').querySelectorAll('tr');
+            let pdfHtml = '';
+            let grandTotal = 0;
+
+            rows.forEach(row => {
+                const no = row.querySelector('.row-no').value;
+                const name = row.querySelector('.row-name').value;
+                const unit = row.querySelector('.row-unit').value;
+                const qty = row.querySelector('.row-qty').value;
+                const price = row.querySelector('.row-price').value;
+                const amountVal = parseFloat(row.querySelector('.row-amount').value) || 0;
+                grandTotal += amountVal;
+                
+                let moneyCellsHtml = '';
+                if (amountVal > 0) {
+                    const fen = Math.round(amountVal * 100).toString().padStart(8, ' ');
+                    for (let char of fen) {
+                        moneyCellsHtml += `<td class="money-digit-cell">${char === ' ' ? '' : char}</td>`;
+                    }
+                } else {
+                    for(let k=0; k<8; k++) moneyCellsHtml += `<td></td>`;
+                }
+
+                pdfHtml += `<tr>
+                    <td>${no}</td><td style="text-align:left; padding-left:5px;">${name}</td><td>${unit}</td><td>${qty}</td><td>${price}</td>
+                    ${moneyCellsHtml}
+                </tr>`;
+            });
+            document.getElementById('pdf-table-body').innerHTML = pdfHtml;
+            document.getElementById('pdf-total-text-cell').innerHTML = generateTotalHtml(grandTotal);
+            document.getElementById('pdf-total-symbol-cell').innerText = '¥ ' + grandTotal.toFixed(2);
+
+            const element = document.querySelector('.pdf-page');
+            html2pdf().set({
+                margin: 0,
+                filename: `永兴建材收据_${document.getElementById('in-c').value || '未命名'}.pdf`,
+                image: { type: 'jpeg', quality: 1 },
+                html2canvas: { scale: 3, useCORS: true, allowTaint: true }, 
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+            }).from(element).save();
+        }
+    </script>
+</body>
+</html>
